@@ -178,5 +178,6 @@ node scripts/screenshot.mjs   # 用本机 Edge 无头截图 preview/gauge.png
 0.2.2 的历史变化：
 
 - **`@deepseek-ai/dsh-client-ui-slots` 包被移除**（实现合并进 `dsh-client-ui-renderer`）。`dsh.client.inject` 里若还列它，宿主组合 boot graph 时找不到 supplier，整个客户端插件会被拒载——本包已改为 `api-remotes` + `client-locale` + `renderer` + `session`（分别提供 `remote` / `locale` / `slots` 服务，与官方 sidebar、account 插件的声明方式一致）。
+- 0.2.3 起 `dsh-client-ui-slots` / `ui-primitives` / `ui-dockkit` 又以 `immediately: true` 的动态插件包形式回归；本包的组件不直接 require 它们，所以 manifest 的 inject 列表保持上述四项即可。
 - **账户 Remote 的客户端版本字面量**随宿主发布递增；`FALLBACK_CLIENT_VERSION` 已同步为 `0.2.2-rc.1`（正常路径仍从 `__DSH_BOOT__.release.version` 读取，这个只是兜底）。
 - 未变的部分：`sidebar.footer.action` 槽位、`ctx.remote.account.getBalance`、`ctx.webServer.register({kind:'exact'})`、`window.__ModuleLoader__` bundle 形态。
