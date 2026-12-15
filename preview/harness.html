@@ -36,9 +36,16 @@ function depsChanged(previous, next) {
 }
 
 const ReactStub = {
+  Fragment: '#fragment',
   createElement(type, props, ...children) {
     const flat = children.flat(Infinity).filter((child) => child !== null && child !== undefined && child !== false)
     return { type, props: Object.assign({}, props, { children: flat }) }
+  },
+  useRef(initial) {
+    const owner = store
+    const index = owner.index++
+    if (!(index in owner.cells)) owner.cells[index] = { current: initial }
+    return owner.cells[index]
   },
   useState(initial) {
     const owner = store
@@ -71,8 +78,19 @@ function mount(node, parent) {
     parent.appendChild(document.createTextNode(String(node)))
     return
   }
+  if (node.type === ReactStub.Fragment) {
+    for (const child of node.props?.children ?? []) mount(child, parent)
+    return
+  }
+  if (typeof node.type === 'function') {
+    mount(node.type(node.props), parent)
+    return
+  }
   const el = document.createElement(node.type)
-  if (node.props && typeof node.props.ref === 'function') node.props.ref(el)
+  if (node.props && node.props.ref) {
+    if (typeof node.props.ref === 'function') node.props.ref(el)
+    else if (typeof node.props.ref === 'object') node.props.ref.current = el
+  }
   for (const [key, value] of Object.entries(node.props ?? {})) {
     if (SKIP_PROPS.has(key)) continue
     if (key === 'ref') continue
@@ -135,7 +153,28 @@ const PAYLOADS = {
   }),
 }
 
+if (params.get('platform') === '1') {
+  window.__bridgeCalls = []
+  window.dshPlatform = {
+    open(page, bounds) {
+      window.__bridgeCalls.push({ call: 'open', page, bounds })
+      return Promise.resolve()
+    },
+    setBounds(bounds) {
+      window.__bridgeCalls.push({ call: 'setBounds', bounds })
+      return Promise.resolve()
+    },
+    close() {
+      window.__bridgeCalls.push({ call: 'close' })
+      return Promise.resolve()
+    },
+  }
+}
+
 const ctx = {
+  effect(setup) {
+    return setup()
+  },
   locale: { getSnapshot: () => ({ active: 'zh-CN' }) },
   remote: {
     account: {
@@ -176,7 +215,7 @@ function paint() {
     container.appendChild(host)
     let element
     try {
-      element = entry.Component({ wide: true })
+      element = entry.Component({ wide: true, useDocumentPortal: () => null })
     } catch (error) {
       log('component threw: ' + error.message, true)
       continue
@@ -240,7 +279,7 @@ window.__ModuleLoader__.load({
 		Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
 		const React = require("react");
 
-		const CSS_TEXT = "/* Balance + speed gauges — every class is prefixed `bg-` so it cannot collide\n   with the shell. The pair lives in the sidebar footer row, directly above the\n   account launcher, and deliberately has no card chrome: no fill, no stroke,\n   no shadow, just a row highlight on hover. */\n\n.bg-root {\n  display: flex;\n  width: 100%;\n  min-width: 0;\n  padding: 0 0 6px;\n  box-sizing: border-box;\n}\n\n.bg-card {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  width: 100%;\n  min-width: 0;\n  padding: 5px 7px;\n  margin: 0 0 2px;\n  box-sizing: border-box;\n  border: none;\n  border-radius: 9px;\n  background: transparent;\n  box-shadow: none;\n  cursor: pointer;\n  user-select: none;\n  font-family: var(--dsw-font-family, inherit);\n  transition: background-color 0.15s ease;\n}\n\n.bg-card:hover {\n  background: var(--dsw-alias-interactive-bg-hover, rgba(16, 24, 40, 0.05));\n}\n\n.bg-card:active {\n  background: var(--dsw-alias-interactive-bg-hover, rgba(16, 24, 40, 0.07));\n}\n\n.bg-card:focus-visible {\n  outline: 2px solid var(--dsw-focus-ring-color, #4d6bfe);\n  outline-offset: 1px;\n}\n\n.bg-cell {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  flex: 1 1 0;\n  min-width: 0;\n}\n\n.bg-divider {\n  flex: none;\n  width: 1px;\n  height: 20px;\n  background: var(--dsw-alias-border-l2, #e4e7ec);\n  opacity: 0.9;\n}\n\n.bg-dial-host {\n  display: flex;\n  flex: none;\n  align-items: center;\n}\n\n.bg-dial {\n  display: block;\n  flex: none;\n  width: 46px;\n  height: 26px;\n  overflow: visible;\n}\n\n.bg-track {\n  fill: none;\n  stroke: var(--dsw-alias-border-l2, #e4e7ec);\n  stroke-width: 9;\n  stroke-linecap: round;\n}\n\n.bg-arc {\n  fill: none;\n  stroke-width: 9;\n  stroke-linecap: round;\n  transition: opacity 0.4s ease;\n}\n\n.bg-speed {\n  stroke: var(--dsw-alias-state-business-primary, #4d6bfe);\n}\n\n.bg-dial--dim .bg-arc {\n  opacity: 0.28;\n}\n\n.bg-dial--dim .bg-track {\n  opacity: 0.7;\n}\n\n/* The needle is driven frame by frame from client.js (damped spring), so it\n   must not also carry a CSS transition. */\n.bg-needle {\n  transform-box: view-box;\n  transform-origin: 60px 60px;\n  will-change: transform;\n}\n\n.bg-blade {\n  fill: var(--dsw-alias-label-primary, #1f2329);\n}\n\n.bg-tip {\n  fill: var(--dsw-alias-label-primary, #1f2329);\n}\n\n.bg-glow {\n  pointer-events: none;\n}\n\n.bg-hub {\n  fill: var(--dsw-alias-label-primary, #1f2329);\n}\n\n.bg-hub-dot {\n  fill: var(--dsw-alias-bg-base, #ffffff);\n}\n\n.bg-readout {\n  display: flex;\n  flex-direction: column;\n  min-width: 0;\n  line-height: 1.15;\n}\n\n.bg-amount {\n  font-size: 13px;\n  font-weight: 650;\n  letter-spacing: 0.2px;\n  color: var(--dsw-alias-label-primary, #1f2329);\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  transition: color 0.3s ease;\n}\n\n.bg-amount--speed {\n  color: var(--dsw-alias-label-primary, #1f2329);\n}\n\n.bg-card[data-zone='low'] .bg-amount--money {\n  color: var(--bg-zone-ink, #c0554d);\n}\n\n.bg-card[data-zone='high'] .bg-amount--money {\n  color: var(--bg-zone-ink, #3f8a66);\n}\n\n.bg-sub {\n  font-size: 10px;\n  line-height: 1.35;\n  color: var(--dsw-alias-label-tertiary, #8d93a1);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n.bg-pulse {\n  animation: bg-pulse 1.5s ease-in-out infinite;\n}\n\n@keyframes bg-pulse {\n  0%,\n  100% {\n    opacity: 1;\n  }\n  50% {\n    opacity: 0.4;\n  }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .bg-needle,\n  .bg-arc {\n    transition: none;\n  }\n  .bg-pulse {\n    animation: none;\n  }\n}\n"
+		const CSS_TEXT = "/* Balance + speed gauges — every class is prefixed `bg-` so it cannot collide\n   with the shell. The pair lives in the sidebar footer row, directly above the\n   account launcher, and deliberately has no card chrome: no fill, no stroke,\n   no shadow, just a row highlight on hover. */\n\n.bg-root {\n  display: flex;\n  width: 100%;\n  min-width: 0;\n  padding: 0 0 6px;\n  box-sizing: border-box;\n}\n\n.bg-card {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  width: 100%;\n  min-width: 0;\n  padding: 5px 7px;\n  margin: 0 0 2px;\n  box-sizing: border-box;\n  border: none;\n  border-radius: 9px;\n  background: transparent;\n  box-shadow: none;\n  cursor: pointer;\n  user-select: none;\n  font-family: var(--dsw-font-family, inherit);\n  transition: background-color 0.15s ease;\n}\n\n.bg-card:hover {\n  background: var(--dsw-alias-interactive-bg-hover, rgba(16, 24, 40, 0.05));\n}\n\n.bg-card:active {\n  background: var(--dsw-alias-interactive-bg-hover, rgba(16, 24, 40, 0.07));\n}\n\n.bg-card:focus-visible {\n  outline: 2px solid var(--dsw-focus-ring-color, #4d6bfe);\n  outline-offset: 1px;\n}\n\n.bg-cell {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  flex: 1 1 0;\n  min-width: 0;\n}\n\n.bg-divider {\n  flex: none;\n  width: 1px;\n  height: 20px;\n  background: var(--dsw-alias-border-l2, #e4e7ec);\n  opacity: 0.9;\n}\n\n.bg-dial-host {\n  display: flex;\n  flex: none;\n  align-items: center;\n}\n\n.bg-dial {\n  display: block;\n  flex: none;\n  width: 46px;\n  height: 26px;\n  overflow: visible;\n}\n\n.bg-track {\n  fill: none;\n  stroke: var(--dsw-alias-border-l2, #e4e7ec);\n  stroke-width: 9;\n  stroke-linecap: round;\n}\n\n.bg-arc {\n  fill: none;\n  stroke-width: 9;\n  stroke-linecap: round;\n  transition: opacity 0.4s ease;\n}\n\n.bg-speed {\n  stroke: var(--dsw-alias-state-business-primary, #4d6bfe);\n}\n\n.bg-dial--dim .bg-arc {\n  opacity: 0.28;\n}\n\n.bg-dial--dim .bg-track {\n  opacity: 0.7;\n}\n\n/* The needle is driven frame by frame from client.js (damped spring), so it\n   must not also carry a CSS transition. */\n.bg-needle {\n  transform-box: view-box;\n  transform-origin: 60px 60px;\n  will-change: transform;\n}\n\n.bg-blade {\n  fill: var(--dsw-alias-label-primary, #1f2329);\n}\n\n.bg-tip {\n  fill: var(--dsw-alias-label-primary, #1f2329);\n}\n\n.bg-glow {\n  pointer-events: none;\n}\n\n.bg-hub {\n  fill: var(--dsw-alias-label-primary, #1f2329);\n}\n\n.bg-hub-dot {\n  fill: var(--dsw-alias-bg-base, #ffffff);\n}\n\n.bg-readout {\n  display: flex;\n  flex-direction: column;\n  min-width: 0;\n  line-height: 1.15;\n}\n\n.bg-amount {\n  font-size: 13px;\n  font-weight: 650;\n  letter-spacing: 0.2px;\n  color: var(--dsw-alias-label-primary, #1f2329);\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  transition: color 0.3s ease;\n}\n\n.bg-amount--speed {\n  color: var(--dsw-alias-label-primary, #1f2329);\n}\n\n.bg-card[data-zone='low'] .bg-amount--money {\n  color: var(--bg-zone-ink, #c0554d);\n}\n\n.bg-card[data-zone='high'] .bg-amount--money {\n  color: var(--bg-zone-ink, #3f8a66);\n}\n\n.bg-sub {\n  font-size: 10px;\n  line-height: 1.35;\n  color: var(--dsw-alias-label-tertiary, #8d93a1);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n.bg-pulse {\n  animation: bg-pulse 1.5s ease-in-out infinite;\n}\n\n@keyframes bg-pulse {\n  0%,\n  100% {\n    opacity: 1;\n  }\n  50% {\n    opacity: 0.4;\n  }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .bg-needle,\n  .bg-arc {\n    transition: none;\n  }\n  .bg-pulse {\n    animation: none;\n  }\n}\n\n/* In-app DeepSeek Platform page (top-up). The native view fills the viewport\n   below the header; this layer provides the frame and the way back. */\n\n.bg-platform {\n  position: fixed;\n  inset: 0;\n  z-index: 1001;\n  display: flex;\n  flex-direction: column;\n  background: var(--dsw-alias-bg-base, #ffffff);\n  color: var(--dsw-alias-label-primary, #1f2329);\n  pointer-events: auto;\n  font-family: var(--dsw-font-family, inherit);\n}\n\n[data-windows-titlebar] .bg-platform {\n  padding-top: var(--dsh-windows-titlebar-height, 0px);\n}\n\n.bg-platform-header {\n  -webkit-app-region: initial;\n  box-sizing: border-box;\n  flex: none;\n  height: 48px;\n  padding: 6px 16px;\n  border-bottom: 0.5px solid var(--dsw-alias-border-l1, #e4e7ec);\n}\n\n.bg-platform-controls {\n  display: flex;\n  align-items: center;\n  gap: 24px;\n  padding-top: 5px;\n}\n\n.bg-platform-back {\n  box-sizing: border-box;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 8px;\n  height: 28px;\n  padding: 0 6px;\n  border: none;\n  border-radius: var(--dsw-radius-sm, 6px);\n  background: transparent;\n  color: var(--dsw-alias-label-secondary, #5c6270);\n  font: inherit;\n  font-size: 14px;\n  line-height: 22px;\n  white-space: nowrap;\n  cursor: pointer;\n}\n\n.bg-platform-back:hover {\n  background: var(--dsw-alias-interactive-bg-hover, rgba(16, 24, 40, 0.05));\n}\n\n.bg-platform-back:focus-visible {\n  outline: 2px solid var(--dsw-focus-ring-color, #4d6bfe);\n  outline-offset: 2px;\n}\n\n.bg-platform-arrow {\n  font-size: 15px;\n  line-height: 1;\n}\n\n.bg-platform-viewport {\n  position: relative;\n  flex: 1;\n  min-height: 0;\n  color: var(--dsw-alias-label-secondary, #5c6270);\n}\n\n.bg-platform-status {\n  position: absolute;\n  inset: 0;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 16px;\n}\n\n.bg-platform-status-text,\n.bg-platform-failure {\n  text-align: center;\n  font-size: 14px;\n  line-height: 22px;\n  color: var(--dsw-alias-label-tertiary, #8d93a1);\n}\n\n.bg-platform-spinner {\n  width: 24px;\n  height: 24px;\n  box-sizing: border-box;\n  border-radius: 50%;\n  border: 2px solid var(--dsw-alias-border-l2, #e4e7ec);\n  border-top-color: var(--dsw-alias-state-business-primary, #4d6bfe);\n  animation: bg-platform-spin 1s linear infinite;\n}\n\n.bg-platform-retry {\n  box-sizing: border-box;\n  min-width: 58px;\n  height: 32px;\n  padding: 0 12px;\n  border: 1px solid var(--dsw-alias-border-l2, #e4e7ec);\n  border-radius: var(--dsw-radius-md, 8px);\n  background: transparent;\n  color: var(--dsw-alias-label-primary, #1f2329);\n  font: inherit;\n  font-size: 13px;\n  line-height: 20px;\n  cursor: pointer;\n}\n\n.bg-platform-retry:hover {\n  background: var(--dsw-alias-interactive-bg-hover, rgba(16, 24, 40, 0.05));\n}\n\n@keyframes bg-platform-spin {\n  to {\n    transform: rotate(360deg);\n  }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .bg-platform-spinner {\n    animation: none;\n  }\n}\n"
 		const CSS_TAG_ID = 'dsh-balance-gauge/gauge.css'
 		if (
 			typeof document !== 'undefined' &&
@@ -541,7 +580,7 @@ const TREMOR_HZ_SLOW = 4.7
 const TREMOR_GAIN = 3.2
 
 /** The version literal the account Remote expects; the boot graph carries it. */
-const FALLBACK_CLIENT_VERSION = '0.2.2-rc.1'
+const FALLBACK_CLIENT_VERSION = '0.3.0-rc.2'
 
 /* ------------------------------------------------------------------ needles */
 
@@ -658,6 +697,203 @@ function dialElement(options) {
     React.createElement('g', { dangerouslySetInnerHTML: { __html: options.tracks } }),
     needle,
   )
+}
+
+/* --------------------------------------------------------- platform page */
+
+/**
+ * The in-app DeepSeek Platform page request. The gauge opens it; the
+ * `shell.overlay` entry renders the frame and drives the Desktop bridge.
+ * In the plain browser there is no bridge, so we fall back to a new tab.
+ */
+let platformRequest = null
+let platformReturnHandler = null
+const platformSubscribers = new Set()
+
+function notifyPlatform() {
+  for (const listener of [...platformSubscribers]) {
+    try {
+      listener()
+    } catch (error) {
+      console.warn('[dsh-balance-gauge] platform listener', error)
+    }
+  }
+}
+
+function openPlatformRequest(onReturn) {
+  platformReturnHandler = typeof onReturn === 'function' ? onReturn : null
+  const bridge = globalThis.dshPlatform
+  if (!bridge || typeof bridge.open !== 'function') {
+    platformReturnHandler = null
+    try {
+      globalThis.open('https://platform.deepseek.com/top_up', '_blank', 'noopener,noreferrer')
+    } catch (error) {
+      console.warn('[dsh-balance-gauge] could not open Platform', error)
+    }
+    return
+  }
+  platformRequest = 'top-up'
+  notifyPlatform()
+}
+
+function closePlatformRequest() {
+  if (platformRequest === null && platformReturnHandler === null) return
+  platformRequest = null
+  notifyPlatform()
+  const handler = platformReturnHandler
+  platformReturnHandler = null
+  if (handler !== null) {
+    try {
+      handler()
+    } catch (error) {
+      console.warn('[dsh-balance-gauge] platform return handler', error)
+    }
+  }
+}
+
+function usePlatformRequest() {
+  const [request, setRequest] = React.useState(platformRequest)
+  React.useEffect(() => {
+    const listener = () => setRequest(platformRequest)
+    platformSubscribers.add(listener)
+    listener()
+    return () => {
+      platformSubscribers.delete(listener)
+    }
+  }, [])
+  return request
+}
+
+/**
+ * The full-frame layer that the Desktop Platform view draws into. Mirrors the
+ * account settings platform page: a header with a back button and a viewport
+ * whose bounds are handed to the native bridge.
+ */
+function PlatformLayer({ page, onClose }) {
+  const viewportRef = React.useRef(null)
+  const backRef = React.useRef(null)
+  const [status, setStatus] = React.useState('loading')
+  const [attempt, setAttempt] = React.useState(0)
+
+  React.useEffect(() => {
+    const bridge = globalThis.dshPlatform
+    const element = viewportRef.current
+    if (!bridge || typeof bridge.open !== 'function' || element === null) {
+      setStatus('failed')
+      return undefined
+    }
+    let closed = false
+    const bounds = () => {
+      const rect = element.getBoundingClientRect()
+      return { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
+    }
+    const fail = () => {
+      if (!closed) setStatus('failed')
+    }
+    setStatus('loading')
+    Promise.resolve(bridge.open(page, bounds())).then(() => {
+      if (!closed) setStatus('loaded')
+    }, fail)
+    let observer = null
+    if (typeof ResizeObserver === 'function') {
+      observer = new ResizeObserver(() => {
+        if (!closed) Promise.resolve(bridge.setBounds(bounds())).catch(fail)
+      })
+      observer.observe(element)
+    }
+    return () => {
+      closed = true
+      if (observer !== null) observer.disconnect()
+      try {
+        const pending = bridge.close()
+        if (pending && typeof pending.catch === 'function') pending.catch(() => {})
+      } catch (error) {
+        /* view already closed */
+      }
+    }
+  }, [page, attempt])
+
+  React.useEffect(() => {
+    const previous = document.activeElement
+    if (backRef.current && typeof backRef.current.focus === 'function') backRef.current.focus()
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        onClose()
+      }
+    }
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown, true)
+      if (previous && typeof previous.focus === 'function' && previous.isConnected) previous.focus()
+    }
+  }, [onClose])
+
+  return React.createElement(
+    'div',
+    {
+      className: 'bg-platform',
+      role: 'dialog',
+      'aria-modal': 'true',
+      'aria-label': 'DeepSeek Platform',
+      'data-shortcut-modal': 'platform',
+    },
+    React.createElement(
+      'header',
+      { className: 'bg-platform-header', 'data-window-drag': 'true' },
+      React.createElement(
+        'div',
+        { className: 'bg-platform-controls' },
+        React.createElement(
+          'button',
+          {
+            type: 'button',
+            ref: backRef,
+            className: 'bg-platform-back',
+            onClick: onClose,
+            title: '返回 DeepSeek Harness',
+          },
+          React.createElement('span', { className: 'bg-platform-arrow', 'aria-hidden': 'true' }, '←'),
+          '返回 Harness',
+        ),
+      ),
+    ),
+    React.createElement(
+      'div',
+      { className: 'bg-platform-viewport', ref: viewportRef },
+      status !== 'loaded' &&
+        React.createElement(
+          'div',
+          { className: 'bg-platform-status', role: 'status' },
+          status === 'failed'
+            ? React.createElement(
+                React.Fragment,
+                null,
+                React.createElement('span', { className: 'bg-platform-failure' }, 'Platform 页面加载失败'),
+                React.createElement(
+                  'button',
+                  { type: 'button', className: 'bg-platform-retry', onClick: () => setAttempt((v) => v + 1) },
+                  '重试',
+                ),
+              )
+            : React.createElement(
+                React.Fragment,
+                null,
+                React.createElement('span', { className: 'bg-platform-spinner', 'aria-hidden': 'true' }),
+                React.createElement('span', { className: 'bg-platform-status-text' }, '正在打开 DeepSeek Platform…'),
+              ),
+        ),
+    ),
+  )
+}
+
+/** `shell.overlay` entry: renders the Platform layer only while a request is open. */
+function PlatformOverlayHost(props) {
+  const page = usePlatformRequest()
+  const Portal = props && typeof props.useDocumentPortal === 'function' ? props.useDocumentPortal() : null
+  if (page === null) return null
+  const layer = React.createElement(PlatformLayer, { page: page, onClose: closePlatformRequest })
+  return Portal ? React.createElement(Portal, null, layer) : layer
 }
 
 /* --------------------------------------------------------------- data reads */
@@ -877,10 +1113,10 @@ function createGauge(ctx) {
     const reason = view.reason === undefined ? '' : String(view.reason).slice(0, 12)
     const subText = ready || reason === '' ? `${copy.emoji} ${copy.text}` : `${copy.emoji} ${copy.text} · ${reason}`
     const hint = ready
-      ? `${formatMoney(view.balance, view.currency)} · 满格 ¥${FULL_SCALE} · 单击刷新`
+      ? `${formatMoney(view.balance, view.currency)} · 满格 ¥${FULL_SCALE} · 单击打开 DeepSeek Platform 充值`
       : view.phase === 'loading'
-        ? '正在读取账户余额'
-        : `${copy.text}${reason === '' ? '' : `（${reason}）`} · 单击重试`
+        ? '正在读取账户余额 · 单击打开 DeepSeek Platform 充值'
+        : `${copy.text}${reason === '' ? '' : `（${reason}）`} · 单击打开 DeepSeek Platform 充值`
 
     const speedHint = !trafficReady
       ? '读不到全进程流量（宿主路由 /balance-gauge/traffic 未响应，可能还没重启）'
@@ -889,6 +1125,7 @@ function createGauge(ctx) {
         : `空闲 · 全进程实时流量已经在回落，满格 ${SPEED_MAX}`
 
     const refresh = () => setNonce((current) => current + 1)
+    const openConsole = () => openPlatformRequest(refresh)
 
     return React.createElement(
       'div',
@@ -905,11 +1142,11 @@ function createGauge(ctx) {
           // Zone tints travel as custom properties so the arcs (SVG, built in
           // gauge.js) and the amount ink (CSS) share one palette.
           style: { '--bg-zone': ZONE_COLORS[zone] || ZONE_COLORS.unknown, '--bg-zone-ink': ZONE_INK[zone] || '' },
-          onClick: refresh,
+          onClick: openConsole,
           onKeyDown: (event) => {
             if (event.key === 'Enter' || event.key === ' ') {
               event.preventDefault()
-              refresh()
+              openConsole()
             }
           },
         },
@@ -979,6 +1216,22 @@ function apply(ctx) {
       BalanceGauge,
     ),
   )
+  ctx.slots.inject('shell.overlay', () =>
+    ctx.slots.register(
+      {
+        name: 'shell.overlay',
+        id: 'balance-gauge-platform-page',
+        order: 80,
+        label: 'DeepSeek Platform',
+        registrant: 'dsh-balance-gauge',
+      },
+      PlatformOverlayHost,
+    ),
+  )
+  ctx.effect(() => () => {
+    platformRequest = null
+    platformReturnHandler = null
+  })
 }
 
 		exports.apply = apply;
@@ -1003,6 +1256,12 @@ function apply(ctx) {
       const before = calls()
       const needlesBefore = needles()
       if (params.get('click') === '1' && card) card.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+      if (params.get('close') === '1' && params.get('click') === '1') {
+        setTimeout(() => {
+          const back = document.querySelector('.bg-platform-back')
+          if (back) back.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+        }, 180)
+      }
       setTimeout(() => {
         output.textContent = 'probe ' + JSON.stringify({
           money: money ? money.textContent : null,
@@ -1014,6 +1273,8 @@ function apply(ctx) {
           callsAfter: calls(),
           needlesBefore: needlesBefore,
           needlesAfter: needles(),
+          platformLayer: typeof document !== 'undefined' && document.querySelector('.bg-platform') !== null,
+          platformCalls: Array.isArray(window.__bridgeCalls) ? window.__bridgeCalls.map((call) => call.call + ':' + (call.page || '')) : [],
         })
       }, 600)
     }, Number(params.get('probeAt') || 2200))

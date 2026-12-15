@@ -7,7 +7,7 @@ DeepSeek Harness 网页版 GUI 的一个小插件：把**账户余额**和**实�
 - **大于 50 元 → 绿色**，文案变成「油箱满满」
 - 满格刻度按 **¥100** 算，超过就指针顶到底；数字始终显示真实金额
 - 右边的速度表显示 **全进程实时流量**：刻度 0 → 500 tok/s，线性映射到 180° 摆角（0 tok/s 在最左、500 tok/s 在最右；237 tok/s = 85.3°，约在表盘 47% 处）
-- 每分钟自动刷新一次余额，**单击卡片**立刻刷新；带键盘可达性（Tab + Enter/Space）
+- 每分钟自动刷新一次余额；**单击卡片（或 Tab + Enter/Space）在 DSH 内打开 DeepSeek Platform 充值页**，返回时自动刷新余额
 - 位置固定在左下角侧边栏脚部、账户行上方，**不可拖动**
 
 ## 速度表的数据从哪来
@@ -54,7 +54,11 @@ GET /balance-gauge/traffic →  { tokensPerSecond, windowMs, at }
 - 只有鼠标悬停时才出现一层侧边栏行的浅色高亮（`--dsw-alias-interactive-bg-hover`）
 - 分区颜色压过饱和度（红 `#D96C64`、黄 `#D9A05F`、绿 `#6BA689`），金额文字的墨色比弧线再深一档
 
-单击卡片立刻刷新，每 60 秒自动刷新一次。
+单击卡片打开 DeepSeek Platform 的充值页（DSH 桌面端内嵌页面，不是外部浏览器标签）；页面带返回 Harness 的按钮，返回后余额会立即重查。普通网页没有 Electron 桥时退化到新标签打开 platform.deepseek.com/top_up。余额每 60 秒自动刷新一次。
+
+## 在 DSH 内打开充值页
+
+桌面端复用宿主自己给账户设置页用的 Platform 桥：`shell.overlay` 里渲染一个全帧层（header + viewport），通过 `globalThis.dshPlatform.open('top-up', bounds)` 把 DeepSeek Platform 的 `/top_up` 页面嵌在 DSH 主窗口里，返回时调用 `bridge.close()` 并刷新余额。不依赖外部浏览器，不读取密钥。
 
 ## 数据从哪来
 
@@ -153,17 +157,25 @@ node scripts/screenshot.mjs   # 用本机 Edge 无头截图 preview/gauge.png
 ## 已知限制
 
 - 宿主没起 Web 服务、或侧边栏的 `sidebar.footer.action` 槽位不在（比如侧边栏插件没装载）时，插件安静地不出现。
-- 余额只在**页面打开时**拉取：一分钟一次 + 手动点击，不做服务端推送。
+- 余额只在**页面打开时**拉取：一分钟一次 + 从 Platform 页返回时重查，不做服务端推送。
 - 插件只读账户快照，不含积分/代金券明细；赠送额并入总数，明细请到设置 → 账户看。
 
 ## 宿主版本兼容
 
 | 宿主 | 状态 |
 | --- | --- |
-| 0.2.2-rc.1 | ✅ 当前适配版本 |
+| 0.3.0-rc.2 | ✅ 当前适配版本（engines.dsh `^0.3.0-rc.2`） |
+| 0.2.2-rc.1 | ✅ 曾在该版本验证 |
 | 0.2.1-rc.2 | ✅ 曾在该版本验证 |
 
-0.2.2 的破坏性变化与对应处理：
+0.3.0 的升级处理：
+
+- React 19：peer `react` 升到 `^19.3.1`，bundle 继续从宿主模块表取 React；未使用任何 React 19 移除的 API。
+- Web route 默认需要认证：`/balance-gauge/traffic` 保持受保护（页面经 Desktop 的 `dsh-app://app` 代理或同源 cookie 访问），不再匿名开放。
+- 新增 `engines.dsh: "^0.3.0-rc.2"`，明确只声明当前运行的版本线。
+- 点击行为改为在 DSH 内嵌打开 Platform `/top_up` 页（`shell.overlay` + `dshPlatform` 桥），不再用单击刷新。
+
+0.2.2 的历史变化：
 
 - **`@deepseek-ai/dsh-client-ui-slots` 包被移除**（实现合并进 `dsh-client-ui-renderer`）。`dsh.client.inject` 里若还列它，宿主组合 boot graph 时找不到 supplier，整个客户端插件会被拒载——本包已改为 `api-remotes` + `client-locale` + `renderer` + `session`（分别提供 `remote` / `locale` / `slots` 服务，与官方 sidebar、account 插件的声明方式一致）。
 - **账户 Remote 的客户端版本字面量**随宿主发布递增；`FALLBACK_CLIENT_VERSION` 已同步为 `0.2.2-rc.1`（正常路径仍从 `__DSH_BOOT__.release.version` 读取，这个只是兜底）。

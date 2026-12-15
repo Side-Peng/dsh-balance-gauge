@@ -1,6 +1,6 @@
 {
   "name": "dsh-balance-gauge",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Cute fuel-gauge balance + tok/s speedometer for the DeepSeek Harness web GUI, pinned above the account row",
   "type": "module",
   "main": "lib/index.js",
@@ -36,7 +36,7 @@
     "@deepseek-ai/dsh-client-locale": "*",
     "@deepseek-ai/dsh-client-ui-renderer": "*",
     "@deepseek-ai/dsh-client-ui-session": "*",
-    "react": "^18.2.0"
+    "react": "^19.3.1"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/dsh-api-remotes": { "optional": true },
@@ -46,7 +46,8 @@
     "react": { "optional": true }
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22",
+    "dsh": "^0.3.0-rc.2"
   },
   "keywords": [
     "deepseek",

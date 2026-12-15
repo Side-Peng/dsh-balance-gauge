@@ -196,6 +196,140 @@
   }
 }
 
+/* In-app DeepSeek Platform page (top-up). The native view fills the viewport
+   below the header; this layer provides the frame and the way back. */
+
+.bg-platform {
+  position: fixed;
+  inset: 0;
+  z-index: 1001;
+  display: flex;
+  flex-direction: column;
+  background: var(--dsw-alias-bg-base, #ffffff);
+  color: var(--dsw-alias-label-primary, #1f2329);
+  pointer-events: auto;
+  font-family: var(--dsw-font-family, inherit);
+}
+
+[data-windows-titlebar] .bg-platform {
+  padding-top: var(--dsh-windows-titlebar-height, 0px);
+}
+
+.bg-platform-header {
+  -webkit-app-region: initial;
+  box-sizing: border-box;
+  flex: none;
+  height: 48px;
+  padding: 6px 16px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l1, #e4e7ec);
+}
+
+.bg-platform-controls {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding-top: 5px;
+}
+
+.bg-platform-back {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 6px;
+  border: none;
+  border-radius: var(--dsw-radius-sm, 6px);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary, #5c6270);
+  font: inherit;
+  font-size: 14px;
+  line-height: 22px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.bg-platform-back:hover {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(16, 24, 40, 0.05));
+}
+
+.bg-platform-back:focus-visible {
+  outline: 2px solid var(--dsw-focus-ring-color, #4d6bfe);
+  outline-offset: 2px;
+}
+
+.bg-platform-arrow {
+  font-size: 15px;
+  line-height: 1;
+}
+
+.bg-platform-viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  color: var(--dsw-alias-label-secondary, #5c6270);
+}
+
+.bg-platform-status {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+.bg-platform-status-text,
+.bg-platform-failure {
+  text-align: center;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--dsw-alias-label-tertiary, #8d93a1);
+}
+
+.bg-platform-spinner {
+  width: 24px;
+  height: 24px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid var(--dsw-alias-border-l2, #e4e7ec);
+  border-top-color: var(--dsw-alias-state-business-primary, #4d6bfe);
+  animation: bg-platform-spin 1s linear infinite;
+}
+
+.bg-platform-retry {
+  box-sizing: border-box;
+  min-width: 58px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--dsw-alias-border-l2, #e4e7ec);
+  border-radius: var(--dsw-radius-md, 8px);
+  background: transparent;
+  color: var(--dsw-alias-label-primary, #1f2329);
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.bg-platform-retry:hover {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(16, 24, 40, 0.05));
+}
+
+@keyframes bg-platform-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bg-platform-spinner {
+    animation: none;
+  }
+}
+
   :root {
     --dsw-font-family: 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif;
     --dsw-alias-label-primary: #1f2329;

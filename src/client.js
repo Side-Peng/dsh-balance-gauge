@@ -48,7 +48,7 @@ const TREMOR_HZ_SLOW = 4.7
 const TREMOR_GAIN = 3.2
 
 /** The version literal the account Remote expects; the boot graph carries it. */
-const FALLBACK_CLIENT_VERSION = '0.2.2-rc.1'
+const FALLBACK_CLIENT_VERSION = '0.3.0-rc.2'
 
 /* ------------------------------------------------------------------ needles */
 
@@ -165,6 +165,203 @@ function dialElement(options) {
     React.createElement('g', { dangerouslySetInnerHTML: { __html: options.tracks } }),
     needle,
   )
+}
+
+/* --------------------------------------------------------- platform page */
+
+/**
+ * The in-app DeepSeek Platform page request. The gauge opens it; the
+ * `shell.overlay` entry renders the frame and drives the Desktop bridge.
+ * In the plain browser there is no bridge, so we fall back to a new tab.
+ */
+let platformRequest = null
+let platformReturnHandler = null
+const platformSubscribers = new Set()
+
+function notifyPlatform() {
+  for (const listener of [...platformSubscribers]) {
+    try {
+      listener()
+    } catch (error) {
+      console.warn('[dsh-balance-gauge] platform listener', error)
+    }
+  }
+}
+
+function openPlatformRequest(onReturn) {
+  platformReturnHandler = typeof onReturn === 'function' ? onReturn : null
+  const bridge = globalThis.dshPlatform
+  if (!bridge || typeof bridge.open !== 'function') {
+    platformReturnHandler = null
+    try {
+      globalThis.open('https://platform.deepseek.com/top_up', '_blank', 'noopener,noreferrer')
+    } catch (error) {
+      console.warn('[dsh-balance-gauge] could not open Platform', error)
+    }
+    return
+  }
+  platformRequest = 'top-up'
+  notifyPlatform()
+}
+
+function closePlatformRequest() {
+  if (platformRequest === null && platformReturnHandler === null) return
+  platformRequest = null
+  notifyPlatform()
+  const handler = platformReturnHandler
+  platformReturnHandler = null
+  if (handler !== null) {
+    try {
+      handler()
+    } catch (error) {
+      console.warn('[dsh-balance-gauge] platform return handler', error)
+    }
+  }
+}
+
+function usePlatformRequest() {
+  const [request, setRequest] = React.useState(platformRequest)
+  React.useEffect(() => {
+    const listener = () => setRequest(platformRequest)
+    platformSubscribers.add(listener)
+    listener()
+    return () => {
+      platformSubscribers.delete(listener)
+    }
+  }, [])
+  return request
+}
+
+/**
+ * The full-frame layer that the Desktop Platform view draws into. Mirrors the
+ * account settings platform page: a header with a back button and a viewport
+ * whose bounds are handed to the native bridge.
+ */
+function PlatformLayer({ page, onClose }) {
+  const viewportRef = React.useRef(null)
+  const backRef = React.useRef(null)
+  const [status, setStatus] = React.useState('loading')
+  const [attempt, setAttempt] = React.useState(0)
+
+  React.useEffect(() => {
+    const bridge = globalThis.dshPlatform
+    const element = viewportRef.current
+    if (!bridge || typeof bridge.open !== 'function' || element === null) {
+      setStatus('failed')
+      return undefined
+    }
+    let closed = false
+    const bounds = () => {
+      const rect = element.getBoundingClientRect()
+      return { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
+    }
+    const fail = () => {
+      if (!closed) setStatus('failed')
+    }
+    setStatus('loading')
+    Promise.resolve(bridge.open(page, bounds())).then(() => {
+      if (!closed) setStatus('loaded')
+    }, fail)
+    let observer = null
+    if (typeof ResizeObserver === 'function') {
+      observer = new ResizeObserver(() => {
+        if (!closed) Promise.resolve(bridge.setBounds(bounds())).catch(fail)
+      })
+      observer.observe(element)
+    }
+    return () => {
+      closed = true
+      if (observer !== null) observer.disconnect()
+      try {
+        const pending = bridge.close()
+        if (pending && typeof pending.catch === 'function') pending.catch(() => {})
+      } catch (error) {
+        /* view already closed */
+      }
+    }
+  }, [page, attempt])
+
+  React.useEffect(() => {
+    const previous = document.activeElement
+    if (backRef.current && typeof backRef.current.focus === 'function') backRef.current.focus()
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        onClose()
+      }
+    }
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown, true)
+      if (previous && typeof previous.focus === 'function' && previous.isConnected) previous.focus()
+    }
+  }, [onClose])
+
+  return React.createElement(
+    'div',
+    {
+      className: 'bg-platform',
+      role: 'dialog',
+      'aria-modal': 'true',
+      'aria-label': 'DeepSeek Platform',
+      'data-shortcut-modal': 'platform',
+    },
+    React.createElement(
+      'header',
+      { className: 'bg-platform-header', 'data-window-drag': 'true' },
+      React.createElement(
+        'div',
+        { className: 'bg-platform-controls' },
+        React.createElement(
+          'button',
+          {
+            type: 'button',
+            ref: backRef,
+            className: 'bg-platform-back',
+            onClick: onClose,
+            title: '返回 DeepSeek Harness',
+          },
+          React.createElement('span', { className: 'bg-platform-arrow', 'aria-hidden': 'true' }, '←'),
+          '返回 Harness',
+        ),
+      ),
+    ),
+    React.createElement(
+      'div',
+      { className: 'bg-platform-viewport', ref: viewportRef },
+      status !== 'loaded' &&
+        React.createElement(
+          'div',
+          { className: 'bg-platform-status', role: 'status' },
+          status === 'failed'
+            ? React.createElement(
+                React.Fragment,
+                null,
+                React.createElement('span', { className: 'bg-platform-failure' }, 'Platform 页面加载失败'),
+                React.createElement(
+                  'button',
+                  { type: 'button', className: 'bg-platform-retry', onClick: () => setAttempt((v) => v + 1) },
+                  '重试',
+                ),
+              )
+            : React.createElement(
+                React.Fragment,
+                null,
+                React.createElement('span', { className: 'bg-platform-spinner', 'aria-hidden': 'true' }),
+                React.createElement('span', { className: 'bg-platform-status-text' }, '正在打开 DeepSeek Platform…'),
+              ),
+        ),
+    ),
+  )
+}
+
+/** `shell.overlay` entry: renders the Platform layer only while a request is open. */
+function PlatformOverlayHost(props) {
+  const page = usePlatformRequest()
+  const Portal = props && typeof props.useDocumentPortal === 'function' ? props.useDocumentPortal() : null
+  if (page === null) return null
+  const layer = React.createElement(PlatformLayer, { page: page, onClose: closePlatformRequest })
+  return Portal ? React.createElement(Portal, null, layer) : layer
 }
 
 /* --------------------------------------------------------------- data reads */
@@ -384,10 +581,10 @@ function createGauge(ctx) {
     const reason = view.reason === undefined ? '' : String(view.reason).slice(0, 12)
     const subText = ready || reason === '' ? `${copy.emoji} ${copy.text}` : `${copy.emoji} ${copy.text} · ${reason}`
     const hint = ready
-      ? `${formatMoney(view.balance, view.currency)} · 满格 ¥${FULL_SCALE} · 单击刷新`
+      ? `${formatMoney(view.balance, view.currency)} · 满格 ¥${FULL_SCALE} · 单击打开 DeepSeek Platform 充值`
       : view.phase === 'loading'
-        ? '正在读取账户余额'
-        : `${copy.text}${reason === '' ? '' : `（${reason}）`} · 单击重试`
+        ? '正在读取账户余额 · 单击打开 DeepSeek Platform 充值'
+        : `${copy.text}${reason === '' ? '' : `（${reason}）`} · 单击打开 DeepSeek Platform 充值`
 
     const speedHint = !trafficReady
       ? '读不到全进程流量（宿主路由 /balance-gauge/traffic 未响应，可能还没重启）'
@@ -396,6 +593,7 @@ function createGauge(ctx) {
         : `空闲 · 全进程实时流量已经在回落，满格 ${SPEED_MAX}`
 
     const refresh = () => setNonce((current) => current + 1)
+    const openConsole = () => openPlatformRequest(refresh)
 
     return React.createElement(
       'div',
@@ -412,11 +610,11 @@ function createGauge(ctx) {
           // Zone tints travel as custom properties so the arcs (SVG, built in
           // gauge.js) and the amount ink (CSS) share one palette.
           style: { '--bg-zone': ZONE_COLORS[zone] || ZONE_COLORS.unknown, '--bg-zone-ink': ZONE_INK[zone] || '' },
-          onClick: refresh,
+          onClick: openConsole,
           onKeyDown: (event) => {
             if (event.key === 'Enter' || event.key === ' ') {
               event.preventDefault()
-              refresh()
+              openConsole()
             }
           },
         },
@@ -486,4 +684,20 @@ function apply(ctx) {
       BalanceGauge,
     ),
   )
+  ctx.slots.inject('shell.overlay', () =>
+    ctx.slots.register(
+      {
+        name: 'shell.overlay',
+        id: 'balance-gauge-platform-page',
+        order: 80,
+        label: 'DeepSeek Platform',
+        registrant: 'dsh-balance-gauge',
+      },
+      PlatformOverlayHost,
+    ),
+  )
+  ctx.effect(() => () => {
+    platformRequest = null
+    platformReturnHandler = null
+  })
 }

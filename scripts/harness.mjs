@@ -55,9 +55,16 @@ function depsChanged(previous, next) {
 }
 
 const ReactStub = {
+  Fragment: '#fragment',
   createElement(type, props, ...children) {
     const flat = children.flat(Infinity).filter((child) => child !== null && child !== undefined && child !== false)
     return { type, props: Object.assign({}, props, { children: flat }) }
+  },
+  useRef(initial) {
+    const owner = store
+    const index = owner.index++
+    if (!(index in owner.cells)) owner.cells[index] = { current: initial }
+    return owner.cells[index]
   },
   useState(initial) {
     const owner = store
@@ -90,8 +97,19 @@ function mount(node, parent) {
     parent.appendChild(document.createTextNode(String(node)))
     return
   }
+  if (node.type === ReactStub.Fragment) {
+    for (const child of node.props?.children ?? []) mount(child, parent)
+    return
+  }
+  if (typeof node.type === 'function') {
+    mount(node.type(node.props), parent)
+    return
+  }
   const el = document.createElement(node.type)
-  if (node.props && typeof node.props.ref === 'function') node.props.ref(el)
+  if (node.props && node.props.ref) {
+    if (typeof node.props.ref === 'function') node.props.ref(el)
+    else if (typeof node.props.ref === 'object') node.props.ref.current = el
+  }
   for (const [key, value] of Object.entries(node.props ?? {})) {
     if (SKIP_PROPS.has(key)) continue
     if (key === 'ref') continue
@@ -154,7 +172,28 @@ const PAYLOADS = {
   }),
 }
 
+if (params.get('platform') === '1') {
+  window.__bridgeCalls = []
+  window.dshPlatform = {
+    open(page, bounds) {
+      window.__bridgeCalls.push({ call: 'open', page, bounds })
+      return Promise.resolve()
+    },
+    setBounds(bounds) {
+      window.__bridgeCalls.push({ call: 'setBounds', bounds })
+      return Promise.resolve()
+    },
+    close() {
+      window.__bridgeCalls.push({ call: 'close' })
+      return Promise.resolve()
+    },
+  }
+}
+
 const ctx = {
+  effect(setup) {
+    return setup()
+  },
   locale: { getSnapshot: () => ({ active: 'zh-CN' }) },
   remote: {
     account: {
@@ -195,7 +234,7 @@ function paint() {
     container.appendChild(host)
     let element
     try {
-      element = entry.Component({ wide: true })
+      element = entry.Component({ wide: true, useDocumentPortal: () => null })
     } catch (error) {
       log('component threw: ' + error.message, true)
       continue
@@ -267,6 +306,12 @@ window.__ModuleLoader__ = {
       const before = calls()
       const needlesBefore = needles()
       if (params.get('click') === '1' && card) card.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+      if (params.get('close') === '1' && params.get('click') === '1') {
+        setTimeout(() => {
+          const back = document.querySelector('.bg-platform-back')
+          if (back) back.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+        }, 180)
+      }
       setTimeout(() => {
         output.textContent = 'probe ' + JSON.stringify({
           money: money ? money.textContent : null,
@@ -278,6 +323,8 @@ window.__ModuleLoader__ = {
           callsAfter: calls(),
           needlesBefore: needlesBefore,
           needlesAfter: needles(),
+          platformLayer: typeof document !== 'undefined' && document.querySelector('.bg-platform') !== null,
+          platformCalls: Array.isArray(window.__bridgeCalls) ? window.__bridgeCalls.map((call) => call.call + ':' + (call.page || '')) : [],
         })
       }, 600)
     }, Number(params.get('probeAt') || 2200))
